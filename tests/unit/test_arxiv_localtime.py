@@ -29,8 +29,12 @@ from __future__ import annotations
 
 import subprocess
 import sys
-from datetime import date, datetime, timedelta
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
+
+import pytest
 
 from arxiv.submission import arxiv_localtime as lt
 
@@ -74,35 +78,137 @@ class TestNoDatabaseImport:
 
 
 # ==========================================================================
+# Every input must be an aware datetime
+# ==========================================================================
+
+# (function, call taking the one datetime under test). Each public function
+# that takes a datetime, with each of its datetime parameters.
+_DT_FUNCS: list[tuple[str, Callable[[Any, frozenset[str]], Any]]] = [
+    ("is_holiday", lambda dt, h: lt.is_holiday(dt, h)),
+    ("is_workday", lambda dt, h: lt.is_workday(dt, h)),
+    ("is_publish_day", lambda dt, h: lt.is_publish_day(dt, h)),
+    ("freeze_policy_time", lambda dt, _h: lt.freeze_policy_time(dt)),
+    ("publish_policy_time", lambda dt, _h: lt.publish_policy_time(dt)),
+    ("next_freeze_time", lambda dt, h: lt.next_freeze_time(dt, h)),
+    ("last_freeze_time", lambda dt, h: lt.last_freeze_time(dt, h)),
+    ("next_publish_time", lambda dt, h: lt.next_publish_time(dt, h)),
+    ("last_publish_time", lambda dt, h: lt.last_publish_time(dt, h)),
+    ("publish_time", lambda dt, h: lt.publish_time(dt, h)),
+    ("is_between_freeze_and_publish.now",
+     lambda dt, h: lt.is_between_freeze_and_publish(dt, h)),
+    ("is_between_freeze_and_publish.last_freeze",
+     lambda dt, h: lt.is_between_freeze_and_publish(
+         biz(2025, 1, 7, 15), h, last_freeze=dt)),
+    ("is_between_freeze_and_publish.next_publish",
+     lambda dt, h: lt.is_between_freeze_and_publish(
+         biz(2025, 1, 7, 15), h, last_freeze=biz(2025, 1, 7, 14), next_publish=dt)),
+    ("pub_mailing_time", lambda dt, h: lt.pub_mailing_time(dt, h)),
+    ("pub_date_utc", lambda dt, h: lt.pub_date_utc(dt, h)),
+    ("pub_yymmdd", lambda dt, h: lt.pub_yymmdd(dt, h)),
+]
+
+
+class TestRequiresAwareInput:
+    """A naive datetime used to be read as the *machine's* local time
+    (Eastern on a laptop, UTC on a server), and a bare ``date`` slipped
+    through because ``datetime`` subclasses ``date``. Both now raise.
+    """
+
+    @pytest.mark.parametrize("call", [c for _, c in _DT_FUNCS], ids=[n for n, _ in _DT_FUNCS])
+    def test_naive_datetime_raises(self, call: Callable[..., Any],
+                                   holidays: frozenset[str]) -> None:
+        with pytest.raises(ValueError, match="timezone-aware"):
+            call(datetime(2025, 1, 7, 15, 0), holidays)
+
+    @pytest.mark.parametrize("call", [c for _, c in _DT_FUNCS], ids=[n for n, _ in _DT_FUNCS])
+    def test_bare_date_raises(self, call: Callable[..., Any],
+                              holidays: frozenset[str]) -> None:
+        with pytest.raises(TypeError, match="timezone-aware datetime"):
+            call(date(2025, 1, 7), holidays)
+
+    def test_bare_date_message_suggests_calendar_day(self) -> None:
+        with pytest.raises(TypeError, match="calendar day"):
+            lt.as_business_tz(date(2025, 1, 7))  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize("value", ["2025-01-07", 1736208000, None])
+    def test_other_types_get_generic_message(self, value: Any) -> None:
+        with pytest.raises(TypeError, match="timezone-aware datetime") as exc:
+            lt.as_business_tz(value)
+        assert "calendar day" not in str(exc.value)
+
+    def test_as_business_tz_converts(self) -> None:
+        """03:00 UTC on 01-08 is 22:00 EST on 01-07."""
+        got = lt.as_business_tz(datetime(2025, 1, 8, 3, 0, tzinfo=UTC))
+        assert got == biz(2025, 1, 7, 22, 0)
+        assert got.tzinfo is lt.BUSINESS_TZ
+
+
+class TestReturnsAreBusinessTz:
+    """Every datetime returned is aware and in BUSINESS_TZ, even for UTC input."""
+
+    @pytest.mark.parametrize("func", [
+        lt.next_freeze_time, lt.last_freeze_time, lt.next_publish_time,
+        lt.last_publish_time, lt.publish_time, lt.pub_mailing_time,
+    ])
+    def test_utc_input_gives_business_tz_output(
+            self, func: Callable[..., datetime], holidays: frozenset[str]) -> None:
+        result = func(datetime(2025, 1, 8, 3, 0, tzinfo=UTC), holidays)
+        assert result.tzinfo is lt.BUSINESS_TZ
+
+    @pytest.mark.parametrize("func", [lt.freeze_policy_time, lt.publish_policy_time])
+    def test_policy_times_are_business_tz(self, func: Callable[[datetime], datetime]) -> None:
+        assert func(datetime(2025, 1, 8, 3, 0, tzinfo=UTC)).tzinfo is lt.BUSINESS_TZ
+
+
+# ==========================================================================
 # Calendar predicates -- is_holiday / is_workday / is_publish_day
 # ==========================================================================
 
+class TestPredicatesUseTheBusinessDay:
+    """The predicates test the business-tz day of the moment they are given."""
+
+    def test_thanksgiving_evening_in_utc_is_a_holiday(self, holidays: frozenset[str]) -> None:
+        """Fri 02:00 UTC is Thu 11-27 21:00 EST, Thanksgiving.
+
+        Passing this datetime to the old ``is_holiday(date)`` returned False:
+        ``isoformat()`` of a datetime includes the time, so it never matched.
+        """
+        assert lt.is_holiday(datetime(2025, 11, 28, 2, 0, tzinfo=UTC), holidays) is True
+
+    def test_utc_date_would_be_the_wrong_day(self, holidays: frozenset[str]) -> None:
+        """Tue 01-07 22:00 EST is Wed 01-08 in UTC; it is Tue that counts."""
+        moment = biz(2025, 1, 7, 22, 0).astimezone(UTC)
+        assert moment.date() == date(2025, 1, 8)
+        assert lt.is_publish_day(moment, holidays) is True
+        assert lt.is_holiday(datetime(2025, 1, 2, 3, 0, tzinfo=UTC), holidays) is True  # 01-01 22:00 EST
+
+
 class TestIsHoliday:
     def test_listed_date_is_holiday(self, holidays: frozenset[str]) -> None:
-        assert lt.is_holiday(date(2025, 1, 1), holidays) is True
+        assert lt.is_holiday(biz(2025, 1, 1), holidays) is True
 
     def test_ordinary_weekday_is_not_holiday(self, holidays: frozenset[str]) -> None:
-        assert lt.is_holiday(date(2025, 1, 7), holidays) is False
+        assert lt.is_holiday(biz(2025, 1, 7), holidays) is False
 
     def test_weekend_is_not_a_holiday(self, holidays: frozenset[str]) -> None:
         """Weekends are handled separately; they are not 'holidays' here."""
-        assert lt.is_holiday(date(2025, 1, 11), holidays) is False  # Saturday
+        assert lt.is_holiday(biz(2025, 1, 11), holidays) is False  # Saturday
 
 
 class TestIsWorkday:
     """A workday is a freeze day: a weekday that is not an arXiv holiday."""
 
     def test_ordinary_weekday_is_workday(self, holidays: frozenset[str]) -> None:
-        assert lt.is_workday(date(2025, 1, 7), holidays) is True  # Tuesday
+        assert lt.is_workday(biz(2025, 1, 7), holidays) is True  # Tuesday
 
     def test_saturday_is_not_workday(self, holidays: frozenset[str]) -> None:
-        assert lt.is_workday(date(2025, 1, 11), holidays) is False
+        assert lt.is_workday(biz(2025, 1, 11), holidays) is False
 
     def test_sunday_is_not_workday(self, holidays: frozenset[str]) -> None:
-        assert lt.is_workday(date(2025, 1, 12), holidays) is False
+        assert lt.is_workday(biz(2025, 1, 12), holidays) is False
 
     def test_holiday_weekday_is_not_workday(self, holidays: frozenset[str]) -> None:
-        assert lt.is_workday(date(2025, 1, 1), holidays) is False  # Wed holiday
+        assert lt.is_workday(biz(2025, 1, 1), holidays) is False  # Wed holiday
 
 
 class TestIsPublishDay:
@@ -114,17 +220,17 @@ class TestIsPublishDay:
     """
 
     def test_weekday_is_publish_day(self, holidays: frozenset[str]) -> None:
-        assert lt.is_publish_day(date(2025, 1, 7), holidays) is True  # Tue
+        assert lt.is_publish_day(biz(2025, 1, 7), holidays) is True  # Tue
 
     def test_friday_is_never_publish_day(self, holidays: frozenset[str]) -> None:
-        assert lt.is_publish_day(date(2025, 1, 10), holidays) is False
+        assert lt.is_publish_day(biz(2025, 1, 10), holidays) is False
 
     def test_saturday_is_never_publish_day(self, holidays: frozenset[str]) -> None:
-        assert lt.is_publish_day(date(2025, 1, 11), holidays) is False
+        assert lt.is_publish_day(biz(2025, 1, 11), holidays) is False
 
     def test_sunday_publishes_when_prior_friday_was_a_workday(self, holidays: frozenset[str]) -> None:
         """Sun 2025-01-12: the preceding Fri (01-10) was a normal workday."""
-        assert lt.is_publish_day(date(2025, 1, 12), holidays) is True
+        assert lt.is_publish_day(biz(2025, 1, 12), holidays) is True
 
     def test_sunday_does_not_publish_when_prior_friday_was_a_holiday(self, holidays: frozenset[str]) -> None:
         """Sun 2025-07-06: preceding Fri (07-04) is a holiday -> no publish.
@@ -133,71 +239,96 @@ class TestIsPublishDay:
         mailing rides on Friday's freeze, so if Friday froze nothing there is
         nothing to mail on Sunday.
         """
-        assert lt.is_publish_day(date(2025, 7, 6), holidays) is False
+        assert lt.is_publish_day(biz(2025, 7, 6), holidays) is False
 
     def test_holiday_weekday_is_not_publish_day(self, holidays: frozenset[str]) -> None:
-        assert lt.is_publish_day(date(2025, 1, 1), holidays) is False
+        assert lt.is_publish_day(biz(2025, 1, 1), holidays) is False
 
 
 # ==========================================================================
-# Policy hours -- freeze_hour_policy / publish_hour_policy
+# Policy times -- freeze_policy_time / publish_policy_time
 # ==========================================================================
 
-class TestFreezeHourPolicy:
+class TestFreezePolicyTime:
     """Freeze was 16:00 through 2017-01-01, then 14:00 from 2017-01-02 on."""
 
-    def test_before_2017_is_16(self, holidays: frozenset[str]) -> None:
-        assert lt.freeze_hour_policy(biz(2016, 6, 1)) == 16
+    def test_before_2017_is_16(self) -> None:
+        assert lt.freeze_policy_time(biz(2016, 6, 1)) == biz(2016, 6, 1, 16)
 
-    def test_exactly_2017_01_01_is_still_16(self, holidays: frozenset[str]) -> None:
+    def test_exactly_2017_01_01_is_still_16(self) -> None:
         """The policy-change boundary: the last 16:00 day is 2017-01-01."""
-        assert lt.freeze_hour_policy(biz(2017, 1, 1, 23, 59, 59)) == 16
+        assert lt.freeze_policy_time(biz(2017, 1, 1, 23, 59, 59)) == biz(2017, 1, 1, 16)
 
-    def test_2017_01_02_flips_to_14(self, holidays: frozenset[str]) -> None:
+    def test_2017_01_02_flips_to_14(self) -> None:
         """First 14:00 day is 2017-01-02, from its very first second."""
-        assert lt.freeze_hour_policy(biz(2017, 1, 2, 0, 0, 0)) == 14
+        assert lt.freeze_policy_time(biz(2017, 1, 2, 0, 0, 0)) == biz(2017, 1, 2, 14)
 
-    def test_modern_dates_are_14(self, holidays: frozenset[str]) -> None:
-        assert lt.freeze_hour_policy(biz(2025, 1, 7)) == 14
+    def test_modern_dates_are_14(self) -> None:
+        assert lt.freeze_policy_time(biz(2025, 1, 7)) == biz(2025, 1, 7, 14)
+
+    def test_boundary_uses_the_business_day_not_the_utc_day(self) -> None:
+        """2017-01-02 03:00 UTC is still 2017-01-01 (22:00 EST): a 16:00 day."""
+        got = lt.freeze_policy_time(datetime(2017, 1, 2, 3, 0, tzinfo=UTC))
+        assert got == biz(2017, 1, 1, 16)
+
+    def test_freeze_is_wall_clock_14_in_summer(self) -> None:
+        got = lt.freeze_policy_time(biz(2025, 7, 8, 9))
+        assert got == biz(2025, 7, 8, 14)
+        assert got.utcoffset() == timedelta(hours=-4)  # EDT
 
 
-def test_publish_hour_policy_is_20() -> None:
-    assert lt.publish_hour_policy() == 20
+class TestPublishPolicyTime:
+    def test_is_20_on_the_business_day(self) -> None:
+        assert lt.publish_policy_time(biz(2025, 1, 7, 9)) == biz(2025, 1, 7, 20)
+
+    def test_late_evening_utc_is_the_previous_business_day(self) -> None:
+        """01-08 03:00 UTC is 01-07 22:00 EST: that day's 20:00 has passed."""
+        got = lt.publish_policy_time(datetime(2025, 1, 8, 3, 0, tzinfo=UTC))
+        assert got == biz(2025, 1, 7, 20)
 
 
 # ==========================================================================
-# Workday walking -- next_workday / last_workday
+# Workday walking -- _next_workday / _last_workday (private helpers)
 # ==========================================================================
 
 class TestWorkdayWalking:
+    def test_utc_input_walks_the_business_day(self, holidays: frozenset[str]) -> None:
+        """Sat 01-11 03:00 UTC is Fri 01-10 22:00 EST, a workday: unchanged.
+
+        Walking by the UTC date (Saturday) would have moved it to Monday.
+        """
+        result = lt._next_workday(datetime(2025, 1, 11, 3, 0, tzinfo=UTC), holidays)
+        assert result == biz(2025, 1, 10, 22, 0)
+        assert result.tzinfo is lt.BUSINESS_TZ
+
     def test_next_workday_on_a_workday_is_unchanged(self, holidays: frozenset[str]) -> None:
         start = biz(2025, 1, 7, 9, 30)  # Tuesday
-        assert lt.next_workday(start, holidays) == start
+        assert lt._next_workday(start, holidays) == start
 
     def test_friday_is_a_workday(self, holidays: frozenset[str]) -> None:
         """Freeze runs Mon-Fri; Friday is a workday even though it never mails."""
         start = biz(2025, 1, 10, 9, 30)  # Friday
-        assert lt.next_workday(start, holidays) == start
+        assert lt._next_workday(start, holidays) == start
 
     def test_next_workday_preserves_time_of_day(self, holidays: frozenset[str]) -> None:
         """Stepping over a weekend keeps the clock time; only the date moves."""
         # Saturday -> skips Sat/Sun -> Monday, still 09:30.
-        result = lt.next_workday(biz(2025, 1, 11, 9, 30), holidays)
+        result = lt._next_workday(biz(2025, 1, 11, 9, 30), holidays)
         assert result == biz(2025, 1, 13, 9, 30)
 
     def test_next_workday_skips_weekend_and_monday_holiday(self, holidays: frozenset[str]) -> None:
         """Sat -> Sun -> Mon(MLK holiday) -> Tue 2025-01-21."""
-        result = lt.next_workday(biz(2025, 1, 18, 8, 0), holidays)
+        result = lt._next_workday(biz(2025, 1, 18, 8, 0), holidays)
         assert result == biz(2025, 1, 21, 8, 0)
 
     def test_last_workday_steps_back_over_weekend(self, holidays: frozenset[str]) -> None:
         """Sunday steps back to Friday, preserving time."""
-        result = lt.last_workday(biz(2025, 1, 12, 9, 30), holidays)
+        result = lt._last_workday(biz(2025, 1, 12, 9, 30), holidays)
         assert result == biz(2025, 1, 10, 9, 30)
 
     def test_last_workday_skips_back_over_holiday(self, holidays: frozenset[str]) -> None:
         """Mon 2025-01-20 is MLK holiday -> step back to Fri 2025-01-17."""
-        result = lt.last_workday(biz(2025, 1, 20, 9, 30), holidays)
+        result = lt._last_workday(biz(2025, 1, 20, 9, 30), holidays)
         assert result == biz(2025, 1, 17, 9, 30)
 
 
@@ -244,8 +375,8 @@ class TestNextFreezeTime:
         result = lt.next_freeze_time(biz(2025, 1, 17, 15, 0), holidays)
         assert result == biz(2025, 1, 21, 14, 0)
 
-    def test_naive_and_aware_inputs_agree(self, holidays: frozenset[str]) -> None:
-        """Aware input is converted to business tz; a UTC-equivalent matches."""
+    def test_utc_input_is_converted_to_business_tz(self, holidays: frozenset[str]) -> None:
+        """Aware input in any zone is converted to business tz first."""
         aware_utc = datetime(2025, 1, 7, 14, 0, tzinfo=ZoneInfo("UTC"))
         # 14:00 UTC == 09:00 EST -> still before the 14:00 EST freeze.
         result = lt.next_freeze_time(aware_utc, holidays)
@@ -424,6 +555,11 @@ class TestIsBetweenFreezeAndPublish:
         assert lt.is_between_freeze_and_publish(
             biz(2025, 1, 7, 20, 2), holidays) is False
 
+    def test_utc_now_compares_as_the_same_instant(self, holidays: frozenset[str]) -> None:
+        """Tue 15:00 EST given as 20:00 UTC is still inside the window."""
+        now = datetime(2025, 1, 7, 20, 0, tzinfo=UTC)
+        assert lt.is_between_freeze_and_publish(now, holidays) is True
+
 
 # ==========================================================================
 # pub_yymmdd -- mail_id stamp for the freeze cycle in flight
@@ -460,6 +596,24 @@ class TestPubYymmdd:
     def test_summer_mailing_is_midnight_utc(self, holidays: frozenset[str]) -> None:
         """EDT: Tue 20:00 = Wed 00:00 UTC, still the next day's date."""
         assert lt.pub_yymmdd(biz(2025, 7, 8, 21, 0), holidays) == "250709"
+
+
+class TestPubMailingTimeAndDate:
+    """``pub_yymmdd`` is built from an aware mailing time and its UTC date."""
+
+    def test_mailing_time_is_the_business_tz_moment(self, holidays: frozenset[str]) -> None:
+        """Fri 15:00 (after Fri's freeze) -> Sun 20:00 EST mailing."""
+        got = lt.pub_mailing_time(biz(2025, 1, 10, 15, 0), holidays)
+        assert got == biz(2025, 1, 12, 20, 0)
+        assert got.tzinfo is lt.BUSINESS_TZ
+
+    def test_date_utc_is_the_mailing_s_utc_date(self, holidays: frozenset[str]) -> None:
+        """Sun 20:00 EST = Mon 01:00 UTC -> Monday."""
+        assert lt.pub_date_utc(biz(2025, 1, 10, 15, 0), holidays) == date(2025, 1, 13)
+
+    def test_yymmdd_formats_the_utc_date(self, holidays: frozenset[str]) -> None:
+        dt = biz(2025, 1, 10, 15, 0)
+        assert lt.pub_yymmdd(dt, holidays) == lt.pub_date_utc(dt, holidays).strftime("%y%m%d")
 
 
 # ==========================================================================
