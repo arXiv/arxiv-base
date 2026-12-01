@@ -28,7 +28,9 @@ from sqlalchemy.orm import Session
 from ..db.models import Holiday
 from .arxiv_localtime import (
     BUSINESS_TZ,
-    freeze_hour_policy,
+    as_business_tz,
+    business_now,
+    freeze_policy_time,
     is_between_freeze_and_publish,
     last_freeze_time,
     next_freeze_time,
@@ -37,9 +39,19 @@ from .arxiv_localtime import (
 )
 
 
+def _default_holiday_start() -> date:
+    """Two weeks before today's business-tz day (:func:`business_now`): the
+    default lower bound of :func:`get_holidays`. The calendar also looks
+    back -- a Sunday publishes only if the Friday before it is no holiday,
+    :func:`last_freeze_time` walks back over holidays -- so today alone is
+    not enough. Same margin as :func:`compute_localtime`.
+    """
+    return business_now().date() - timedelta(days=14)
+
+
 def get_holidays(
     session: Session,
-    start_date: date | Callable[[], date] | None = date.today,
+    start_date: date | Callable[[], date] | None = _default_holiday_start,
     end_date: date | None = None,
 ) -> frozenset[str]:
     """Fetch the arXiv holiday calendar as ISO8601 date strings.
@@ -54,17 +66,14 @@ def get_holidays(
     ``start_date`` (inclusive lower bound):
       - a :class:`datetime.date` -- use that date;
       - a zero-arg callable returning a date -- called to resolve the bound
-        (the default, ``date.today``, means "today"). A callable is used as
-        the default so that ``None`` is free to mean "no lower bound";
+        (the default, :func:`_default_holiday_start`, means "two weeks
+        before today in BUSINESS_TZ", enough for the backward lookups).
+        A callable is used as the default so that ``None`` is free to mean
+        "no lower bound";
       - ``None`` -- no lower bound.
 
     ``end_date`` (inclusive upper bound): a date, or ``None`` for no upper
     bound (the default).
-
-    Note: calculations that walk *backwards* over the calendar
-    (:func:`last_freeze_time`, :func:`is_between_freeze_and_publish`) can
-    reference a holiday a few days before ``now``; pass an earlier
-    ``start_date`` if you rely on those.
     """
     stmt = select(Holiday.freeze_skip_date)
     if start_date is not None:
@@ -92,7 +101,9 @@ class LocalTimeInfo:
     arxiv_tz:
         Timezone abbreviation in effect at ``now`` (e.g. ``"EST"`` / ``"EDT"``).
     freeze_hour:
-        Freeze hour policy (BUSINESS_TZ hour) in effect at ``now``.
+        Freeze hour policy in effect at ``now``, as an hour in BUSINESS_TZ
+        (``arxiv_tz``). Kept as an int for the page; the aware moment is
+        :func:`~arxiv.submission.arxiv_localtime.freeze_policy_time`.
     next_freeze:
         Next submission deadline (freeze) at/after ``now``.
     duration_to_freeze:
@@ -123,16 +134,14 @@ def compute_localtime(session: Session,
     """Compute every localtime value for ``now`` (defaults to current time).
 
     ``session`` is used once to load the holiday calendar via
-    :func:`get_holidays`. ``now`` may be naive or timezone-aware; it is
-    converted to BUSINESS_TZ. Returns a :class:`LocalTimeInfo`; rendering
-    is the caller's job.
+    :func:`get_holidays`. ``now`` must be timezone-aware (any zone; a naive
+    datetime raises ``ValueError``); it is converted to BUSINESS_TZ.
+    Returns a :class:`LocalTimeInfo`; rendering is the caller's job.
     """
     if now is None:
         now = datetime.now(tz=BUSINESS_TZ)
-    elif now.tzinfo is None:
-        now = now.replace(tzinfo=BUSINESS_TZ)
     else:
-        now = now.astimezone(BUSINESS_TZ)
+        now = as_business_tz(now, "now")
 
     # Load holidays from ``now`` forward. The backward-looking window
     # (last_freeze / is_between_freeze_and_publish) starts at the previous
@@ -159,7 +168,7 @@ def compute_localtime(session: Session,
     return LocalTimeInfo(
         now=now,
         arxiv_tz=now.strftime("%Z"),
-        freeze_hour=freeze_hour_policy(now),
+        freeze_hour=freeze_policy_time(now).hour,
         next_freeze=next_freeze,
         duration_to_freeze=duration_to_freeze,
         next_mail=next_mail,
