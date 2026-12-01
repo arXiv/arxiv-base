@@ -16,7 +16,6 @@ into the ``holidays`` / ``seeded_session`` fixtures):
 
 from __future__ import annotations
 
-import inspect
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -66,15 +65,19 @@ class TestGetHolidays:
                               start_date=None, end_date=date(2025, 7, 4))
         assert got == frozenset({"2025-01-01", "2025-01-20", "2025-07-04"})
 
-    def test_default_start_is_today_in_business_tz(self) -> None:
-        """Not ``date.today``: on a UTC server that is tomorrow after ~19:00 ET,
-        which would drop a holiday falling on the current business day.
+    def test_default_start_keeps_a_friday_holiday_on_saturday(
+            self, seeded_session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A Sunday publishes only if the Friday before it is no holiday, so
+        the default reaches back: on Sat 2025-07-05 it keeps Fri 07-04, and
+        the next mailing is Mon 07-07, not Sun 07-06.
         """
-        default = inspect.signature(lt.get_holidays).parameters["start_date"].default
-        assert default is lt.business_today
+        monkeypatch.setattr(lt, "business_today", lambda: date(2025, 7, 5))
+        holidays = lt.get_holidays(seeded_session)
+        assert "2025-07-04" in holidays
+        assert lt.next_publish_time(biz(2025, 7, 5, 10, 0), holidays) == biz(2025, 7, 7, 20, 0)
 
     def test_callable_start_date_is_resolved(self, seeded_session: Session) -> None:
-        """A zero-arg callable start bound is called (the default is business_today).
+        """A zero-arg callable start bound is called (the default is _default_holiday_start).
 
         Passing a callable is how the production default avoids baking in a
         real 'today'; here we prove the callable is invoked rather than used

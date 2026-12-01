@@ -29,6 +29,7 @@ from ..db.models import Holiday
 from .arxiv_localtime import (
     BUSINESS_TZ,
     as_business_tz,
+    business_today,
     freeze_policy_time,
     is_between_freeze_and_publish,
     last_freeze_time,
@@ -38,18 +39,19 @@ from .arxiv_localtime import (
 )
 
 
-def business_today() -> date:
-    """Today's date in BUSINESS_TZ.
-
-    Not ``date.today()``: that is the machine's local date, which on a UTC
-    server is already tomorrow from 19:00/20:00 Eastern on.
+def _default_holiday_start() -> date:
+    """Two weeks before :func:`business_today`: the default lower bound of
+    :func:`get_holidays`. The calendar also looks back -- a Sunday publishes
+    only if the Friday before it is no holiday, :func:`last_freeze_time`
+    walks back over holidays -- so today alone is not enough. Same margin
+    as :func:`compute_localtime`.
     """
-    return datetime.now(BUSINESS_TZ).date()
+    return business_today() - timedelta(days=14)
 
 
 def get_holidays(
     session: Session,
-    start_date: date | Callable[[], date] | None = business_today,
+    start_date: date | Callable[[], date] | None = _default_holiday_start,
     end_date: date | None = None,
 ) -> frozenset[str]:
     """Fetch the arXiv holiday calendar as ISO8601 date strings.
@@ -64,18 +66,14 @@ def get_holidays(
     ``start_date`` (inclusive lower bound):
       - a :class:`datetime.date` -- use that date;
       - a zero-arg callable returning a date -- called to resolve the bound
-        (the default, :func:`business_today`, means "today in BUSINESS_TZ").
+        (the default, :func:`_default_holiday_start`, means "two weeks
+        before today in BUSINESS_TZ", enough for the backward lookups).
         A callable is used as the default so that ``None`` is free to mean
         "no lower bound";
       - ``None`` -- no lower bound.
 
     ``end_date`` (inclusive upper bound): a date, or ``None`` for no upper
     bound (the default).
-
-    Note: calculations that walk *backwards* over the calendar
-    (:func:`last_freeze_time`, :func:`is_between_freeze_and_publish`) can
-    reference a holiday a few days before ``now``; pass an earlier
-    ``start_date`` if you rely on those.
     """
     stmt = select(Holiday.freeze_skip_date)
     if start_date is not None:

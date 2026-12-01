@@ -143,6 +143,19 @@ class TestRequiresAwareInput:
         assert got.tzinfo is lt.BUSINESS_TZ
 
 
+class TestBusinessToday:
+
+    def test_utc_evening_is_still_the_business_day(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Tue 23:30 EST is Wed 04:30 UTC: still Tuesday, where
+        ``date.today()`` on a UTC server already says Wednesday."""
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz: Any = None) -> datetime:
+                return datetime(2025, 1, 8, 4, 30, tzinfo=UTC).astimezone(tz)
+        monkeypatch.setattr(lt, "datetime", Clock)
+        assert lt.business_today() == date(2025, 1, 7)
+
+
 class TestReturnsAreBusinessTz:
     """Every datetime returned is aware and in BUSINESS_TZ, even for UTC input."""
 
