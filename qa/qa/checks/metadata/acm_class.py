@@ -67,9 +67,10 @@ class AcmClassIsValid(BaseMetadataAggregateCheck):
         _value = []
         for v in value.split(";"):
             # Strip whitespace.
-            # Uppercase the class code.
             # Strip trailing periods.
-            v = v.strip().upper().rstrip(".")
+            v = v.strip().rstrip(".")
+            # Uppercase only the leading class letter (e.g. "f.2.2.a" -> "F.2.2.a").
+            v = v[:1].upper() + v[1:]
             # Insert a dot after a leading letter (e.g. "A1" -> "A.1").
             v = re.sub(r"^([A-K])(\d)", "\\g<1>.\\g<2>", v)
             # Lowercase a trailing "M".
