@@ -15,7 +15,7 @@ localtime page renders, live in :mod:`arxiv.submission.localtime_db`.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 # Timezone of the arXiv business offices (freeze / publish policy is
@@ -235,7 +235,11 @@ def pub_yymmdd(dt: datetime, holidays: frozenset[str]) -> str:
     This is the mailing a paper frozen in the current cycle lands in, so it
     is *not* :func:`last_publish_time`: a Friday freeze announces on the
     following Sunday, two days after a mailing that already ran on Thursday.
+
+    The date is taken in UTC, as the perl does (``set_time_zone('UTC')``
+    before ``strftime``): the 20:00 business-tz publish is already the next
+    UTC day, so a Monday-evening mailing is stamped with Tuesday's date.
     """
     return next_publish_time(
         last_freeze_time(dt, holidays), holidays
-    ).strftime("%y%m%d")
+    ).astimezone(UTC).strftime("%y%m%d")

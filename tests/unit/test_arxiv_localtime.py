@@ -430,24 +430,36 @@ class TestIsBetweenFreezeAndPublish:
 # ==========================================================================
 
 class TestPubYymmdd:
-    """The mailing that the most recently passed freeze lands in."""
+    """The mailing that the most recently passed freeze lands in.
+
+    The stamp is the UTC date of that mailing (perl ``pub_yymmdd`` sets UTC
+    before ``strftime``), so a 20:00 business-tz mailing carries the date of
+    the next day.
+    """
 
     def test_same_day_after_publish(self, holidays: frozenset[str]) -> None:
-        """Wed 21:00: Wed's freeze announced in Wed's own mailing."""
-        assert lt.pub_yymmdd(biz(2025, 1, 8, 21, 0), holidays) == "250108"
+        """Wed 21:00: Wed's freeze, Wed 20:00 EST mailing = Thu 01:00 UTC."""
+        assert lt.pub_yymmdd(biz(2025, 1, 8, 21, 0), holidays) == "250109"
 
     def test_before_freeze_uses_the_previous_cycle(self, holidays: frozenset[str]) -> None:
         """Thu 10:00 is before Thu's freeze -> still Wed's cycle."""
-        assert lt.pub_yymmdd(biz(2025, 1, 9, 10, 0), holidays) == "250108"
+        assert lt.pub_yymmdd(biz(2025, 1, 9, 10, 0), holidays) == "250109"
 
     def test_friday_freeze_announces_on_sunday(self, holidays: frozenset[str]) -> None:
-        """This is why it is not ``last_publish_time``: that would say Thu 01-09."""
-        assert lt.pub_yymmdd(biz(2025, 1, 10, 15, 0), holidays) == "250112"
+        """This is why it is not ``last_publish_time``: that would say Thu 01-09.
+
+        The Sunday 20:00 mailing is stamped with Monday's UTC date.
+        """
+        assert lt.pub_yymmdd(biz(2025, 1, 10, 15, 0), holidays) == "250113"
         assert lt.last_publish_time(biz(2025, 1, 10, 15, 0), holidays) == biz(2025, 1, 9, 20, 0)
 
     def test_holiday_has_no_freeze_of_its_own(self, holidays: frozenset[str]) -> None:
         """Thu 11-27 is a holiday: no freeze ran, so the cycle is Wed 11-26's."""
-        assert lt.pub_yymmdd(biz(2025, 11, 27, 15, 0), holidays) == "251126"
+        assert lt.pub_yymmdd(biz(2025, 11, 27, 15, 0), holidays) == "251127"
+
+    def test_summer_mailing_is_midnight_utc(self, holidays: frozenset[str]) -> None:
+        """EDT: Tue 20:00 = Wed 00:00 UTC, still the next day's date."""
+        assert lt.pub_yymmdd(biz(2025, 7, 8, 21, 0), holidays) == "250709"
 
 
 # ==========================================================================
