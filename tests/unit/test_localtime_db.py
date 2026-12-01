@@ -71,7 +71,7 @@ class TestGetHolidays:
         the default reaches back: on Sat 2025-07-05 it keeps Fri 07-04, and
         the next mailing is Mon 07-07, not Sun 07-06.
         """
-        monkeypatch.setattr(lt, "business_today", lambda: date(2025, 7, 5))
+        monkeypatch.setattr(lt, "business_now", lambda: biz(2025, 7, 5, 10, 0))
         holidays = lt.get_holidays(seeded_session)
         assert "2025-07-04" in holidays
         assert lt.next_publish_time(biz(2025, 7, 5, 10, 0), holidays) == biz(2025, 7, 7, 20, 0)

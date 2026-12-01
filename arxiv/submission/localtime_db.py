@@ -29,7 +29,7 @@ from ..db.models import Holiday
 from .arxiv_localtime import (
     BUSINESS_TZ,
     as_business_tz,
-    business_today,
+    business_now,
     freeze_policy_time,
     is_between_freeze_and_publish,
     last_freeze_time,
@@ -40,13 +40,13 @@ from .arxiv_localtime import (
 
 
 def _default_holiday_start() -> date:
-    """Two weeks before :func:`business_today`: the default lower bound of
-    :func:`get_holidays`. The calendar also looks back -- a Sunday publishes
-    only if the Friday before it is no holiday, :func:`last_freeze_time`
-    walks back over holidays -- so today alone is not enough. Same margin
-    as :func:`compute_localtime`.
+    """Two weeks before today's business-tz day (:func:`business_now`): the
+    default lower bound of :func:`get_holidays`. The calendar also looks
+    back -- a Sunday publishes only if the Friday before it is no holiday,
+    :func:`last_freeze_time` walks back over holidays -- so today alone is
+    not enough. Same margin as :func:`compute_localtime`.
     """
-    return business_today() - timedelta(days=14)
+    return business_now().date() - timedelta(days=14)
 
 
 def get_holidays(

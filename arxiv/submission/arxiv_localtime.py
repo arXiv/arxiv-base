@@ -81,13 +81,14 @@ def as_business_tz(dt: datetime, name: str = "dt") -> datetime:
     return dt.astimezone(BUSINESS_TZ)
 
 
-def business_today() -> date:
-    """Today's date in BUSINESS_TZ.
+def business_now() -> datetime:
+    """The current moment, in BUSINESS_TZ.
 
-    Not ``date.today()``: that is the machine's local date, which on a UTC
-    server is already tomorrow from 19:00/20:00 Eastern on.
+    Its ``.date()`` is today's business-tz day. Not ``date.today()``: that
+    is the machine's local date, which on a UTC server is already tomorrow
+    from 19:00/20:00 Eastern on.
     """
-    return datetime.now(BUSINESS_TZ).date()
+    return datetime.now(BUSINESS_TZ)
 
 
 def _at(t0: date, hour: int) -> datetime:
