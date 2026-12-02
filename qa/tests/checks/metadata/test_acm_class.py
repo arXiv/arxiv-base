@@ -125,6 +125,9 @@ class TestCleanup:
     def test_uppercases_only_the_leading_letter_of_each_class(self):
         assert AcmClassIsValid.cleanup("i.2.7; f.2.2.a") == "I.2.7; F.2.2.a"
 
+    def test_keeps_the_case_of_free_text_starting_a_segment(self):
+        assert AcmClassIsValid.cleanup("F.2.2; see also") == "F.2.2; see also"
+
     def test_keeps_lowercase_subsubclass_valid(self):
         assert AcmClassIsValid.cleanup("F.2.2.a") == "F.2.2.a"
         assert AcmClassIsValid.check(AcmClassIsValid.cleanup("F.2.2.a")).passed
