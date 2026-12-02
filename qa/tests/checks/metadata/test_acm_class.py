@@ -127,6 +127,7 @@ class TestCleanup:
 
     def test_keeps_the_case_of_free_text_starting_a_segment(self):
         assert AcmClassIsValid.cleanup("F.2.2; see also") == "F.2.2; see also"
+        assert AcmClassIsValid.cleanup("F.2.2; amortized analysis") == "F.2.2; amortized analysis"
 
     def test_keeps_lowercase_subsubclass_valid(self):
         assert AcmClassIsValid.cleanup("F.2.2.a") == "F.2.2.a"
