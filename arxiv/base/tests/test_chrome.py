@@ -6,9 +6,9 @@ surface in a consuming app (auth/search) as a 500.
 from types import SimpleNamespace
 from unittest import TestCase
 
-from flask import Flask, render_template, request
+from flask import Flask, render_template, render_template_string, request
 
-from arxiv.base import Base, config as base_config
+from arxiv.base import Base, alerts, config as base_config
 from arxiv.base.factory import create_web_app
 
 
@@ -62,3 +62,62 @@ class TestSharedChrome(TestCase):
                      'href="https://info.dev.arxiv.org/help"',
                      'src="https://static.dev.arxiv.org/static/design-system/latest/chrome/banner.js"'):
             self.assertIn(part, html)
+
+
+class TestDesignSystemPage(TestCase):
+    """DS_PAGE: base's page shell as a design-system page; off, the page is unchanged."""
+
+    def render(self, ds_page=None, template="base/base.html"):
+        app = create_web_app()
+        if ds_page is not None:
+            app.config["DS_PAGE"] = ds_page
+        with app.test_request_context("/"):
+            alerts.flash_failure("The file failed to render.", title="Could not save")
+            alerts.flash_info("Choosing the wrong category may delay announcement.",
+                              dismissable=False)
+            if template.startswith("{"):
+                return render_template_string(template, pagetitle="Test")
+            return render_template(template, pagetitle="Test")
+
+    def test_off_by_default(self):
+        """Guard: without DS_PAGE the shell keeps base's Bulma page and alerts."""
+        html = self.render()
+        for part in ("<body>\n", '<a href="#main-container" class="ds-skip-link">',
+                     '<main class="container" id="main-container">',
+                     'css/arxivstyle.css" />', "fontawesome-free-5.11.2-web/js/all.js",
+                     '<div class="notifications" role="alert" aria-atomic="true">',
+                     '<div class="notification is-danger">'):
+            self.assertIn(part, html)
+        self.assertNotIn("ds-page", html)
+        self.assertNotIn("ds-alert", html)
+
+    def test_on(self):
+        """With DS_PAGE the body is a ds-page, main is the container, and no Bulma loads."""
+        html = self.render(ds_page=True)
+        for part in ('<body class="ds-page">', '<a href="#main" class="ds-skip-link">',
+                     '<main class="ds-container" id="main">'):
+            self.assertIn(part, html)
+        for part in ("arxivstyle.css", "fontawesome", "main-container", 'class="notification'):
+            self.assertNotIn(part, html)
+        self.assertIn("js/notification.js", html)   # dismisses .ds-close.notification-dismiss
+
+    def test_template_sets_it(self):
+        """A template turns it on with ``{% set ds_page = true %}``; the included head follows."""
+        html = self.render(template='{% extends "base/base.html" %}{% set ds_page = true %}')
+        self.assertIn('<body class="ds-page">', html)
+        self.assertNotIn("arxivstyle.css", html)
+
+    def test_alerts(self):
+        """Alerts in the design system's markup: state class, icon, title, no role at load."""
+        html = self.render(ds_page=True)
+        main = html[html.index('<main class="ds-container" id="main">'):html.index("</main>")]
+        self.assertIn('<div class="ds-alert ds-alert--error">', main)
+        self.assertIn('<p class="ds-alert-title">Could not save</p>', main)
+        self.assertIn('<p>The file failed to render.</p>', main)
+        self.assertIn('<div class="ds-alert">', main)   # info is the container's own state
+        self.assertEqual(main.count('class="ds-alert-icon"'), 2)
+        self.assertIn('stroke-linecap="round"', main)
+        self.assertNotIn("role=", main)
+        # The dismissable one has a named close control that notification.js hides it with.
+        self.assertEqual(main.count('<button type="button" class="ds-close notification-dismiss">'), 1)
+        self.assertIn('<span class="is-sr-only">Dismiss this message</span>', main)
