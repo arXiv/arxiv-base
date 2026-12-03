@@ -18,6 +18,20 @@ chrome instead (`arxiv_brand`, from arXiv/design-system), which loads its styles
 scripts from the design-system asset route (`BRAND_STATIC_BASE`). The assets above serve the
 apps not on it yet.
 
+## Design-system pages (`DS_PAGE`)
+
+An app whose own templates use the design system's components sets `DS_PAGE` in its config,
+or one template sets `{% set ds_page = true %}`. `base/base.html` then renders the page the way
+arXiv/design-system's `docs/spec/using.md` describes: `body.ds-page`, the skip link to
+`<main id="main" class="ds-container">`, and alerts from the `ds_alerts` macro in the design
+system's alert markup. The alerts take no role, since they are in the page as it loads, and
+`notification.js` hides a dismissable one when its `.ds-close` is pressed. The error page's
+content becomes a `.ds-page-header` section. `head.html` leaves out `arxivstyle.css` and
+FontAwesome, so the root font size is the browser's 16px rather than Bulma's 14px. Off, the
+default, every page renders as before. Either way the component CSS and fonts come from
+`BRAND_STATIC_BASE`. That route publishes no OS-automatic dark block and no `theme.js`, so a
+`DS_PAGE` page stays light unless something sets `data-theme="dark"` on `<html>`.
+
 ## Provenance and sync policy
 
 The stylesheet is a **self-contained subset** extracted from the arXiv design
