@@ -3,6 +3,18 @@
 {% import "base/error_macros.html" as error_macros %}
 
 {% block content %}
+{%- if ds_page %}
+<section>
+  <header class="ds-page-header">
+    <h1>{{ self.error_title() }}</h1>
+    <p>{{ error.description|safe }}</p>
+  </header>
+  <p>
+    If the error persists, please contact arXiv support at
+    <a href="mailto:help@arxiv.org">help@arxiv.org</a>.
+  </p>
+</section>
+{%- else %}
 <div class="has-text-centered">
   <h1 class="title is-size-1">
     {% block error_title %}{{ error.name }}{% endblock %}
@@ -20,5 +32,6 @@
     <a href="mailto:help@arxiv.org">help@arxiv.org</a>.
   </p>
 </div>
+{%- endif %}
 
 {% endblock content %}
