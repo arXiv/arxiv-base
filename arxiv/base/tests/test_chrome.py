@@ -121,3 +121,15 @@ class TestDesignSystemPage(TestCase):
         # The dismissable one has a named close control that notification.js hides it with.
         self.assertEqual(main.count('<button type="button" class="ds-close notification-dismiss">'), 1)
         self.assertIn('<span class="is-sr-only">Dismiss this message</span>', main)
+
+    def test_error_page(self):
+        """With DS_PAGE the error page's content is design-system markup too."""
+        app = create_web_app()
+        app.config["DS_PAGE"] = True
+        html = app.test_client().get("/404").get_data(as_text=True)
+        main = html[html.index('<main class="ds-container" id="main">'):html.index("</main>")]
+        self.assertIn('<header class="ds-page-header">', main)
+        self.assertIn("<h1>Not Found</h1>", main)
+        self.assertIn('<a href="mailto:help@arxiv.org">help@arxiv.org</a>', main)
+        for bulma in ("has-text-centered", "is-size-", "columns", "title"):
+            self.assertNotIn(bulma, main)
