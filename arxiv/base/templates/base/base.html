@@ -5,22 +5,26 @@
     {% block addl_head %}{# Custom style sheets or other head includes #}
     {% endblock addl_head %}
   </head>
-  <body>
+  <body{% if ds_page %} class="ds-page"{% endif %}>
   {% import "base/macros.html" as macros %}
   {% import "base/analytics_macros.html" as analytics_macros %}
   {% import "base/announcement_banner.html" as announcement %}
   {%- if config['ANALYTICS_ENABLED'] -%}
   {{ analytics_macros.render_analytics_noscript(config['ANALYTICS_BASE_URL'], config['ANALYTICS_SITE_ID']) }}
   {%- endif -%}
-  <a href="#main-container" class="ds-skip-link">Skip to main content</a>
+  <a href="#{{ 'main' if ds_page else 'main-container' }}" class="ds-skip-link">Skip to main content</a>
   {#- The shared header draws the announcement band (SPINOUT_BANNER_ENABLED) and its own
       <header>, so neither block has a wrapper. -#}
   {% block announcement %}{% endblock announcement %}
   {% block header %}
   {% include "base/header.html" %}
   {% endblock header %}
+  {%- if ds_page %}
+  <main class="ds-container" id="main">
+  {%- else %}
   <main class="container" id="main-container">
-    {% block alerts %}{{ macros.alerts(get_alerts()) }}{% endblock alerts %}
+  {%- endif %}
+    {% block alerts %}{% if ds_page %}{{ macros.ds_alerts(get_alerts()) }}{% else %}{{ macros.alerts(get_alerts()) }}{% endif %}{% endblock alerts %}
     {% block content %}
     {% endblock content %}
   </main>

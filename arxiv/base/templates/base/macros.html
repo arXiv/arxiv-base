@@ -15,6 +15,43 @@
 {% endmacro %}
 
 
+{#- The design system's alerts (design-system docs/spec/alerts.md), for a DS_PAGE page. They are
+    in the page as it loads, so they take no role. A dismissable one gets the close control,
+    which notification.js hides it with. -#}
+{% macro ds_alerts(messages=[]) %}
+{% if messages -%}
+<div>
+    {% for category, message in messages -%}
+    {%- set state = {'success': 'success', 'warning': 'warning', 'danger': 'error'}.get(category, 'info') %}
+    <div class="ds-alert{% if state != 'info' %} ds-alert--{{ state }}{% endif %}">
+        {{ ds_alert_icon(state) }}
+        <div class="ds-alert-content">
+            {% if message.title %}<p class="ds-alert-title">{{ message.title }}</p>{%- endif %}
+            <p>{{ message.message }}</p>
+        </div>
+        {%- if message.dismissable %}
+        <button type="button" class="ds-close notification-dismiss"><svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg><span class="is-sr-only">Dismiss this message</span></button>
+        {%- endif %}
+    </div>
+    {%- endfor %}
+</div>
+{%- endif %}
+{% endmacro %}
+
+{#- Each state's Lucide icon, copied whole from the design system's alerts page. -#}
+{% macro ds_alert_icon(state) -%}
+{%- if state == 'success' -%}
+<svg class="ds-alert-icon" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+{%- elif state == 'warning' -%}
+<svg class="ds-alert-icon" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+{%- elif state == 'error' -%}
+<svg class="ds-alert-icon" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16h.01"/><path d="M12 8v4"/><path d="M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z"/></svg>
+{%- else -%}
+<svg class="ds-alert-icon" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+{%- endif -%}
+{%- endmacro %}
+
+
 {% macro compactsearch(alignstyle="level-right") -%}
   {# Creates an inline search widget with one input box, a dropdown for field
     selection, a button, and two tiny help/advanced links. Can be wrapped with
