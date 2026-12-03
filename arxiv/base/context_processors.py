@@ -21,11 +21,13 @@ def inject_a11y_url() -> dict:
     return dict(A11Y_URL=config.A11Y_URL)
 
 def inject_brand_chrome() -> dict:
-    """The shared chrome's per-request values: the signed-in state, the member
+    """The shared chrome's per-request values: the signed-in state (the session arxiv.auth
+    puts on ``request.auth``, else ``request.session``), the member
     acknowledgement (which the chrome's header.js fills in the browser from
     /institutional_banner) and whether to show the shared announcements
     (SPINOUT_BANNER_ENABLED, from the app's config, else base's environment)."""
-    user = getattr(getattr(request, "session", None), "user", None)
+    session = getattr(request, "auth", None) or getattr(request, "session", None)
+    user = getattr(session, "user", None)
     return arxiv_brand.context(
         signed_in=bool(user and getattr(user, "name", None)),
         member_institution='<span class="ack-member-inline" hidden>, <strong></strong></span>',
