@@ -101,11 +101,47 @@ class TestDesignSystemPage(TestCase):
             self.assertNotIn(part, html)
         self.assertIn("js/notification.js", html)   # dismisses .ds-close.notification-dismiss
 
+    def test_head_links_a_design_system_page(self):
+        """The head links what a design-system page loads, in using.html's order: fonts.css,
+        the stylesheet (the component rules, then the OS-following dark block) and theme.js,
+        which is not deferred so the reader's theme is on <html> before the first paint."""
+        html = self.render(ds_page=True)
+        head = html[:html.index("</head>")]
+        base = "https://static.arxiv.org/static/design-system/latest/"
+        links = [f'<link rel="stylesheet" href="{base}fonts.css">',
+                 f'<link rel="stylesheet" href="{base}design-system-components.css">',
+                 f'<link rel="stylesheet" href="{base}design-system-os-dark.css">',
+                 f'<script src="{base}theme.js"></script>']
+        at = [head.find(link) for link in links]
+        self.assertNotIn(-1, at, at)
+        self.assertEqual(at, sorted(at))
+        for name in ("fonts.css", "design-system-components.css"):
+            self.assertEqual(head.count(name), 1, name)
+
+    def test_header_has_the_theme_control(self):
+        """The theme control and its live region sit in the header's tools region, after the
+        navigation (design-system dark-mode.html, header.html)."""
+        html = self.render(ds_page=True)
+        header = html[html.index('<header class="ds-site-header'):html.index("</header>")]
+        self.assertGreater(header.find('<div class="ds-site-header-tools">'),
+                           header.index('<nav class="ds-site-header-nav"'))
+        tools = header[header.index('<div class="ds-site-header-tools">'):]
+        self.assertIn('<button type="button" class="ds-theme-toggle"></button>', tools)
+        self.assertIn('<span id="ds-theme-status" class="is-sr-only" role="status"></span>', tools)
+
+    def test_off_no_theme(self):
+        """Guard: off, the page links no theme script, no dark stylesheet and no control."""
+        html = self.render()
+        for part in ("theme.js", "design-system-os-dark.css", "ds-theme-toggle", "ds-site-header-tools"):
+            self.assertNotIn(part, html)
+
     def test_template_sets_it(self):
-        """A template turns it on with ``{% set ds_page = true %}``; the included head follows."""
+        """A template turns it on with ``{% set ds_page = true %}``; the head and header follow."""
         html = self.render(template='{% extends "base/base.html" %}{% set ds_page = true %}')
         self.assertIn('<body class="ds-page">', html)
         self.assertNotIn("arxivstyle.css", html)
+        self.assertIn("theme.js", html)
+        self.assertIn('class="ds-theme-toggle"', html)
 
     def test_alerts(self):
         """Alerts in the design system's markup: state class, icon, title, no role at load."""
