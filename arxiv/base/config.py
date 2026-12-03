@@ -163,6 +163,11 @@ BRAND_STATIC_BASE = os.environ.get("BRAND_STATIC_BASE")
 """Root URL of the design-system asset route (CSS, fonts, logos, chrome JS). Unset, the
 templates' default: the production route. A dev deployment or a local preview sets its own."""
 
+DS_PAGE = bool(int(os.environ.get("DS_PAGE", "0")))
+"""Renders ``base/base.html`` as a design-system page: ``body.ds-page``, ``main.ds-container``,
+alerts in the design system's markup, and no Bulma (``arxivstyle.css``) or FontAwesome. Off by
+default. An app sets it in its config; a template can set it with ``{% set ds_page = true %}``."""
+
 ANALYTICS_ENABLED = bool(int(os.environ.get("ANALYTICS_ENABLED", "0")))
 """Enable/disable Matomo web analytics."""
 ANALYTICS_BASE_URL = os.environ.get("ANALYTICS_BASE_URL", "https://webstats.arxiv.org/")

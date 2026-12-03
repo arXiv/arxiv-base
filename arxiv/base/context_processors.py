@@ -20,6 +20,10 @@ def inject_a11y_url() -> dict:
     """Insert local config variable `A11Y_URL` into the template context."""
     return dict(A11Y_URL=config.A11Y_URL)
 
+def inject_ds_page() -> dict:
+    """Insert ``ds_page`` (DS_PAGE, from the app's config, else base's environment)."""
+    return dict(ds_page=current_app.config.get("DS_PAGE", config.DS_PAGE))
+
 def inject_brand_chrome() -> dict:
     """The shared chrome's per-request values: the signed-in state (the session arxiv.auth
     puts on ``request.auth``, else ``request.session``), the member
@@ -47,3 +51,4 @@ def register_context_processors(app: Flask) -> None:
     app.context_processor(inject_get_hidden_alerts)
     app.context_processor(inject_a11y_url)
     app.context_processor(inject_brand_chrome)
+    app.context_processor(inject_ds_page)

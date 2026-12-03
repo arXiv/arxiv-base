@@ -16,8 +16,10 @@
 <meta name="theme-color" content="#b31b1b">
 <!-- end favicon config -->
 <title>{{ pagetitle }} | arXiv e-print repository</title>
+{% if not ds_page -%}
 <script defer src="{{ url_for('base.static', filename='fontawesome-free-5.11.2-web/js/all.js') }}"></script>
 <link rel="stylesheet" href="{{ url_for('base.static', filename='css/arxivstyle.css')}}" />
+{%- endif %}
 {#- The shared chrome's stylesheets (arxiv_brand): the component CSS and fonts.css. -#}
 {% include "arxiv_brand/head.html" %}
 <script type="text/x-mathjax-config">
