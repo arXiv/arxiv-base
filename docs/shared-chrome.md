@@ -25,12 +25,16 @@ or one template sets `{% set ds_page = true %}`. `base/base.html` then renders t
 arXiv/design-system's `docs/spec/using.md` describes: `body.ds-page`, the skip link to
 `<main id="main" class="ds-container">`, and alerts from the `ds_alerts` macro in the design
 system's alert markup. The alerts take no role, since they are in the page as it loads, and
-`notification.js` hides a dismissable one when its `.ds-close` is pressed. The error page's
-content becomes a `.ds-page-header` section. `head.html` leaves out `arxivstyle.css` and
-FontAwesome, so the root font size is the browser's 16px rather than Bulma's 14px. Off, the
-default, every page renders as before. Either way the component CSS and fonts come from
-`BRAND_STATIC_BASE`. That route publishes no OS-automatic dark block and no `theme.js`, so a
-`DS_PAGE` page stays light unless something sets `data-theme="dark"` on `<html>`.
+`notification.js` hides a dismissable one when its `.ds-close` is pressed and moves focus to
+the last focusable element before it. The error page's content becomes a `.ds-page-header`
+section. `head.html` leaves out `arxivstyle.css` and FontAwesome, so the root font size is the
+browser's 16px rather than Bulma's 14px, and links, from `BRAND_STATIC_BASE`, `fonts.css`, the
+component stylesheet, `design-system-os-dark.css` (the OS-following dark block the component
+stylesheet leaves out) and `theme.js`, not deferred, in place of `arxiv_brand/head.html`. So
+the page follows the OS dark setting, and `header.html` puts the theme control and its live
+region in the header's tools region (arxiv_brand's `header_page_actions`, after any actions the
+page passes there). Off, the default, every page renders as before, with the component CSS and
+fonts from `arxiv_brand/head.html`.
 
 ## Provenance and sync policy
 
