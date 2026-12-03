@@ -42,6 +42,14 @@ class TestSharedChrome(TestCase):
         self.assertIn('href="https://arxiv.org/user" class="ds-site-header-login">Account<',
                       self.render(app, user="Ada"))   # Log out is on the account page
 
+    def test_signed_in_on_request_auth(self):
+        """arxiv.auth's Auth puts the session on ``request.auth``; the header follows it."""
+        app = create_web_app()
+        with app.test_request_context("/"):
+            request.auth = SimpleNamespace(user=SimpleNamespace(name="Marvin"))
+            html = render_template("base/base.html", pagetitle="Test")
+        self.assertIn('href="https://arxiv.org/user" class="ds-site-header-login">Account<', html)
+
     def test_links_follow_the_apps_hosts(self):
         app = Flask("dev_host")
         app.config.from_object(base_config)
