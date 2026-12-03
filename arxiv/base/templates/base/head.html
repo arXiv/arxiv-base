@@ -20,8 +20,18 @@
 <script defer src="{{ url_for('base.static', filename='fontawesome-free-5.11.2-web/js/all.js') }}"></script>
 <link rel="stylesheet" href="{{ url_for('base.static', filename='css/arxivstyle.css')}}" />
 {%- endif %}
+{%- if ds_page -%}
+{#- A design-system page (design-system using.html): fonts.css, the stylesheet as the component
+    rules plus the OS-following dark block, and theme.js, not deferred, so the reader's theme is
+    on <html> before the first paint. -#}
+<link rel="stylesheet" href="{{ static_base }}fonts.css">
+<link rel="stylesheet" href="{{ static_base }}design-system-components.css">
+<link rel="stylesheet" href="{{ static_base }}design-system-os-dark.css">
+<script src="{{ static_base }}theme.js"></script>
+{% else -%}
 {#- The shared chrome's stylesheets (arxiv_brand): the component CSS and fonts.css. -#}
 {% include "arxiv_brand/head.html" %}
+{% endif -%}
 <script type="text/x-mathjax-config">
   MathJax.Hub.Config({
     messageStyle: "none",

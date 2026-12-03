@@ -1,4 +1,10 @@
 {#- The shared header (arxiv_brand): announcement band, bar and search overlay; its
     header.js wires them. Kept as a file so apps that include "base/header.html" keep
     working. -#}
+{%- if ds_page %}
+{#- A design-system page has the theme control in the bar's tools region, after the
+    navigation, with its live region (design-system dark-mode.html); a page's own actions
+    come first. -#}
+{% set header_page_actions %}{{ header_page_actions }}<button type="button" class="ds-theme-toggle"></button><span id="ds-theme-status" class="is-sr-only" role="status"></span>{% endset %}
+{%- endif -%}
 {% include "arxiv_brand/header.html" %}
