@@ -64,6 +64,9 @@ class AcmClassIsValid(BaseMetadataAggregateCheck):
         value = re.sub(r"\(\s+", "(", value)
         value = re.sub(r"\s+\)", ")", value)
 
+        # Drop trailing semicolons, as Perl's split drops trailing empty fields.
+        value = value.rstrip(";")
+
         _value = []
         for v in value.split(";"):
             # Strip whitespace.
