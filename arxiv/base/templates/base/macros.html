@@ -19,6 +19,8 @@
     in the page as it loads, so they take no role. A dismissable one gets the close control,
     which notification.js hides it with. -#}
 {% macro ds_alerts(messages=[]) %}
+{#- A hidden alert (alerts.flash_hidden) is data for the next request, not a message. #}
+{%- set messages = messages | rejectattr(0, 'equalto', 'hidden') | list %}
 {% if messages -%}
 <div>
     {% for category, message in messages -%}

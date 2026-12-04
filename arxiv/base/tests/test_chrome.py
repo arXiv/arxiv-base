@@ -158,6 +158,27 @@ class TestDesignSystemPage(TestCase):
         self.assertEqual(main.count('<button type="button" class="ds-close notification-dismiss">'), 1)
         self.assertIn('<span class="is-sr-only">Dismiss this message</span>', main)
 
+    def test_hidden_alerts_stay_hidden(self):
+        """flash_hidden carries data to the next request, never a message: the Bulma macro's
+        ``is-hidden`` class hid it, and the design system's alerts leave it out."""
+        app = create_web_app()
+        app.config["DS_PAGE"] = True
+        with app.test_request_context("/"):
+            alerts.flash_hidden({"identifier": "5", "files": []}, "_status")
+            html = render_template("base/base.html", pagetitle="Test")
+        main = html[html.index('<main class="ds-container" id="main">'):html.index("</main>")]
+        self.assertNotIn("ds-alert", main)
+        self.assertNotIn("_status", main)
+        self.assertNotIn("identifier", main)
+        with app.test_request_context("/"):
+            alerts.flash_hidden({"identifier": "5"}, "_status")
+            alerts.flash_success("Uploaded paper.tex.")
+            html = render_template("base/base.html", pagetitle="Test")
+        main = html[html.index('<main class="ds-container" id="main">'):html.index("</main>")]
+        self.assertEqual(main.count('class="ds-alert-icon"'), 1)
+        self.assertIn('<div class="ds-alert ds-alert--success">', main)
+        self.assertNotIn("identifier", main)
+
     def test_error_page(self):
         """With DS_PAGE the error page's content is design-system markup too."""
         app = create_web_app()
