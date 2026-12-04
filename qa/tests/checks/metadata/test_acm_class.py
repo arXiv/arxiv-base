@@ -133,6 +133,14 @@ class TestCleanup:
         assert AcmClassIsValid.cleanup("F.2.2.a") == "F.2.2.a"
         assert AcmClassIsValid.check(AcmClassIsValid.cleanup("F.2.2.a")).passed
 
+    def test_drops_trailing_semicolons(self):
+        # As Submit 1.5's Perl split, which drops trailing empty fields.
+        assert AcmClassIsValid.cleanup("F.2.2; I.2.7;") == "F.2.2; I.2.7"
+        assert AcmClassIsValid.check(AcmClassIsValid.cleanup("F.2.2; I.2.7; ")).passed
+
+    def test_keeps_an_empty_class_between_semicolons_invalid(self):
+        assert not AcmClassIsValid.check(AcmClassIsValid.cleanup("F.2.2;;I.2.7")).passed
+
     def test_strips_acm_class_prefix(self):
         assert AcmClassIsValid.cleanup("ACM-class: F.2.2") == "F.2.2"
 
