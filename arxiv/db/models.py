@@ -2309,7 +2309,7 @@ class CheckResults(Base):
 
     check_result_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     submission_id: Mapped[int] = mapped_column(ForeignKey("arXiv_submissions.submission_id"), nullable=False, index=True)
-    data_version: Mapped[Optional[int]] = mapped_column(Integer)
+    data_version: Mapped[Optional[int]] = mapped_column(BigInteger)
     metadata_version: Mapped[Optional[int]] = mapped_column(Integer)
     check_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("tapir_users.user_id"), nullable=False, index=True)
