@@ -19,6 +19,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import pytest
 from sqlalchemy.orm import Session
 
 from arxiv.submission import localtime_db as lt
@@ -64,8 +65,19 @@ class TestGetHolidays:
                               start_date=None, end_date=date(2025, 7, 4))
         assert got == frozenset({"2025-01-01", "2025-01-20", "2025-07-04"})
 
+    def test_default_start_keeps_a_friday_holiday_on_saturday(
+            self, seeded_session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A Sunday publishes only if the Friday before it is no holiday, so
+        the default reaches back: on Sat 2025-07-05 it keeps Fri 07-04, and
+        the next mailing is Mon 07-07, not Sun 07-06.
+        """
+        monkeypatch.setattr(lt, "business_now", lambda: biz(2025, 7, 5, 10, 0))
+        holidays = lt.get_holidays(seeded_session)
+        assert "2025-07-04" in holidays
+        assert lt.next_publish_time(biz(2025, 7, 5, 10, 0), holidays) == biz(2025, 7, 7, 20, 0)
+
     def test_callable_start_date_is_resolved(self, seeded_session: Session) -> None:
-        """A zero-arg callable start bound is called (the default is date.today).
+        """A zero-arg callable start bound is called (the default is _default_holiday_start).
 
         Passing a callable is how the production default avoids baking in a
         real 'today'; here we prove the callable is invoked rather than used
@@ -123,12 +135,14 @@ class TestComputeLocaltime:
         # ...but the window adjustment reports today's 20:00 mailing.
         assert info.publish_time_now == biz(2025, 1, 7, 20, 0)
 
-    def test_naive_now_is_treated_as_business_tz(self, seeded_session: Session) -> None:
-        """A naive ``now`` is interpreted in business tz, not UTC."""
-        info = lt.compute_localtime(seeded_session,
-                                    now=datetime(2025, 1, 7, 9, 0))
-        assert info.now == biz(2025, 1, 7, 9, 0)
-        assert info.next_freeze == biz(2025, 1, 7, 14, 0)
+    def test_naive_now_raises(self, seeded_session: Session) -> None:
+        """A naive ``now`` is refused, like everywhere in arxiv_localtime.
+
+        It used to be read as business tz here, while the functions it calls
+        read a naive value as the machine's local time.
+        """
+        with pytest.raises(ValueError, match="timezone-aware"):
+            lt.compute_localtime(seeded_session, now=datetime(2025, 1, 7, 9, 0))
 
     def test_aware_now_is_converted_to_business_tz(self, seeded_session: Session) -> None:
         """An aware ``now`` in another zone is converted, not rejected.
