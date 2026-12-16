@@ -122,6 +122,25 @@ class TestCleanup:
     def test_strips_and_uppercases(self):
         assert AcmClassIsValid.cleanup("  f.2.2  ") == "F.2.2"
 
+    def test_uppercases_only_the_leading_letter_of_each_class(self):
+        assert AcmClassIsValid.cleanup("i.2.7; f.2.2.a") == "I.2.7; F.2.2.a"
+
+    def test_keeps_the_case_of_free_text_starting_a_segment(self):
+        assert AcmClassIsValid.cleanup("F.2.2; see also") == "F.2.2; see also"
+        assert AcmClassIsValid.cleanup("F.2.2; amortized analysis") == "F.2.2; amortized analysis"
+
+    def test_keeps_lowercase_subsubclass_valid(self):
+        assert AcmClassIsValid.cleanup("F.2.2.a") == "F.2.2.a"
+        assert AcmClassIsValid.check(AcmClassIsValid.cleanup("F.2.2.a")).passed
+
+    def test_drops_trailing_semicolons(self):
+        # As Submit 1.5's Perl split, which drops trailing empty fields.
+        assert AcmClassIsValid.cleanup("F.2.2; I.2.7;") == "F.2.2; I.2.7"
+        assert AcmClassIsValid.check(AcmClassIsValid.cleanup("F.2.2; I.2.7; ")).passed
+
+    def test_keeps_an_empty_class_between_semicolons_invalid(self):
+        assert not AcmClassIsValid.check(AcmClassIsValid.cleanup("F.2.2;;I.2.7")).passed
+
     def test_strips_acm_class_prefix(self):
         assert AcmClassIsValid.cleanup("ACM-class: F.2.2") == "F.2.2"
 
@@ -138,4 +157,4 @@ class TestCleanup:
         assert AcmClassIsValid.cleanup("F.2.2\x00I.2.7") == "F.2.2 I.2.7"
 
     def test_removes_unnecessary_space_in_parens(self):
-        assert AcmClassIsValid.cleanup("F.2.2 ( see also )") == "F.2.2 (SEE ALSO)"
+        assert AcmClassIsValid.cleanup("F.2.2 ( see also )") == "F.2.2 (see also)"

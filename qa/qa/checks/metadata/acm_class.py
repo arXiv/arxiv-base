@@ -64,12 +64,16 @@ class AcmClassIsValid(BaseMetadataAggregateCheck):
         value = re.sub(r"\(\s+", "(", value)
         value = re.sub(r"\s+\)", ")", value)
 
+        # Drop trailing semicolons, as Perl's split drops trailing empty fields.
+        value = value.rstrip(";")
+
         _value = []
         for v in value.split(";"):
             # Strip whitespace.
-            # Uppercase the class code.
             # Strip trailing periods.
-            v = v.strip().upper().rstrip(".")
+            v = v.strip().rstrip(".")
+            # Uppercase only the leading class letter (e.g. "f.2.2.a" -> "F.2.2.a").
+            v = re.sub(r"^[a-k](?=\d|\.[0-9m])", lambda m: m.group().upper(), v)
             # Insert a dot after a leading letter (e.g. "A1" -> "A.1").
             v = re.sub(r"^([A-K])(\d)", "\\g<1>.\\g<2>", v)
             # Lowercase a trailing "M".
