@@ -17,15 +17,22 @@ class AcmClassHasValidFormat(BaseGenericPatternCheck):
     def _run(self, data_registry: QaDataRegistry) -> Result:
         v = getattr(getattr(data_registry, self.data), self.field)
         offsets = []
+        named = []
         start = 0
 
         for acm_class in v.split(";"):
             idx = v.index(acm_class, start)
             end = idx + len(acm_class)
-            if not self._compiled_pattern.match(acm_class.strip()):
+            stripped = acm_class.strip()
+            if not self._compiled_pattern.match(stripped):
                 offsets.append(Offset(start=idx, end=end))
+                if stripped:
+                    named.append(f"'{stripped}'")
             start = end
 
         if offsets:
-            return self._result(passed=False, message=self.failure_message, offsets=offsets)
+            message = self.failure_message
+            if named:
+                message = f"{message.removesuffix('.')}: {', '.join(named)}."
+            return self._result(passed=False, message=message, offsets=offsets)
         return self._result(passed=True)
