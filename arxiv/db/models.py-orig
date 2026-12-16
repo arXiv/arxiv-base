@@ -2013,12 +2013,24 @@ class Demographic(Base):
         ('grp_q-econ', 'flag_group_econ'),
         ('grp_eess', 'flag_group_eess'),
     ]
+    """Account group ids, as the account system uses them, with their flag columns."""
+
+    ACCOUNT_TO_TAXONOMY_GROUP = {
+        'grp_q-stat': 'grp_stat',
+        'grp_q-econ': 'grp_econ',
+    }
+    """The account group ids that differ from the taxonomy's; every other id is the same."""
 
     @property
     def groups(self) -> List[str]:
-        """Active groups for this user profile."""
+        """Active groups for this user profile, as account group ids (see GROUP_FLAGS)."""
         return [group for group, column in self.GROUP_FLAGS
                 if getattr(self, column) == 1]
+
+    @property
+    def taxonomy_groups(self) -> List[str]:
+        """Active groups as taxonomy ids, keys of :data:`arxiv.taxonomy.definitions.GROUPS`."""
+        return [self.ACCOUNT_TO_TAXONOMY_GROUP.get(group, group) for group in self.groups]
 
 
 class OrcidIds(Base):
