@@ -4,6 +4,7 @@ import pytest
 
 from qa.checks.base import MissingDataError
 from qa.checks.models import QaDataRegistry, Result, Disposition
+from qa.checks import generic
 from qa.checks.metadata.acm_class import AcmClassIsValid
 
 
@@ -101,6 +102,21 @@ class TestAcmClassIsValid:
         result = AcmClassIsValid.check("F.2.2; not-a-class")
         assert not result.passed
         assert not sub_result(result, "acm_class_has_valid_format").passed
+
+    @pytest.mark.parametrize(
+        "value, named",
+        [("F.2.2; I.2.7; Q.1", "'Q.1'"), ("Q.1; F.2.2; xyz", "'Q.1', 'xyz'")],
+    )
+    def test_the_format_message_names_each_bad_class(self, value, named):
+        message = sub_result(AcmClassIsValid.check(value), "acm_class_has_valid_format").message
+        assert (
+            message
+            == f"Contains an ACM class that doesn't match the expected format (e.g. 'F.2.2' or 'I.2.7'): {named}."
+        )
+
+    def test_the_format_message_names_no_class_for_an_empty_one(self):
+        message = sub_result(AcmClassIsValid.check("F.2.2;;I.2.7"), "acm_class_has_valid_format").message
+        assert message == generic.AcmClassHasValidFormat.failure_message
 
     @pytest.mark.parametrize("value", ["F.2.\u0662", "F.\u0662", "F.2.2.\u0661"])
     def test_warn_non_ascii_digit(self, value):
