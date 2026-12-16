@@ -162,6 +162,15 @@ class TestCleanup:
     def test_keeps_an_empty_class_between_semicolons_invalid(self):
         assert not AcmClassIsValid.check(AcmClassIsValid.cleanup("F.2.2;;I.2.7")).passed
 
+    @pytest.mark.parametrize(
+        "value, repaired",
+        [("h5.1", "H.5.1"), ("k1", "K.1"), ("d.m", "D.m"), ("F.2.2..; I.2.7", "F.2.2; I.2.7")],
+    )
+    def test_repairs_classes_submit_1_5_refused(self, value, repaired):
+        # Submit 1.5 refused these (Metadata.pm:164-166); each repair is a valid class.
+        assert AcmClassIsValid.cleanup(value) == repaired
+        assert AcmClassIsValid.check(repaired).passed
+
     def test_strips_acm_class_prefix(self):
         assert AcmClassIsValid.cleanup("ACM-class: F.2.2") == "F.2.2"
 
