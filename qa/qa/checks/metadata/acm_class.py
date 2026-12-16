@@ -75,9 +75,9 @@ class AcmClassIsValid(BaseMetadataAggregateCheck):
             # Strip trailing periods.
             v = v.strip().rstrip(".")
             # Uppercase only the leading class letter (e.g. "f.2.2.a" -> "F.2.2.a").
-            v = re.sub(r"^[a-k](?=\d|\.[0-9m])", lambda m: m.group().upper(), v)
+            v = re.sub(r"^[a-k](?=[0-9]|\.[0-9m])", lambda m: m.group().upper(), v)
             # Insert a dot after a leading letter (e.g. "A1" -> "A.1").
-            v = re.sub(r"^([A-K])(\d)", "\\g<1>.\\g<2>", v)
+            v = re.sub(r"^([A-K])([0-9])", "\\g<1>.\\g<2>", v)
             # Lowercase a trailing "M".
             v = re.sub(r"M$", "m", v)
             _value.append(v)
