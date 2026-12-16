@@ -30,17 +30,26 @@ class TestSpinoutChromeRenders(TestCase):
 class TestSharedChrome(TestCase):
     """The shared chrome keeps base's sign-in state and follows the app's hosts."""
 
-    def render(self, app, user=""):
+    def render(self, app, **sessions):
         with app.test_request_context("/"):
-            if user:
-                request.session = SimpleNamespace(user=SimpleNamespace(name=user))
+            for name, session in sessions.items():
+                setattr(request, name, session)
             return render_template("base/base.html", pagetitle="Test")
 
     def test_signed_out_and_in(self):
+        """The session is on request.auth or request.session, as arxiv-auth's Auth sets it
+        (AUTH_UPDATED_SESSION_REF); request.auth comes first."""
         app = create_web_app()
-        self.assertIn('href="https://arxiv.org/login" class="ds-site-header-login">Log in<', self.render(app))
-        self.assertIn('href="https://arxiv.org/user" class="ds-site-header-login">Account<',
-                      self.render(app, user="Ada"))   # Log out is on the account page
+        signed_in = SimpleNamespace(user=SimpleNamespace(name="Ada"))
+        signed_out = SimpleNamespace(user=None)
+        log_in = 'href="https://arxiv.org/login" class="ds-site-header-login">Log in<'
+        account = 'href="https://arxiv.org/user" class="ds-site-header-login">Account<'  # Log out is there
+        for sessions, link in [({}, log_in),
+                               ({"auth": signed_in}, account),
+                               ({"session": signed_in}, account),
+                               ({"auth": signed_in, "session": signed_out}, account)]:
+            with self.subTest(sessions=list(sessions)):
+                self.assertIn(link, self.render(app, **sessions))
 
     def test_links_follow_the_apps_hosts(self):
         app = Flask("dev_host")
