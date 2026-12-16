@@ -102,6 +102,11 @@ class TestAcmClassIsValid:
         assert not result.passed
         assert not sub_result(result, "acm_class_has_valid_format").passed
 
+    @pytest.mark.parametrize("value", ["F.2.\u0662", "F.\u0662", "F.2.2.\u0661"])
+    def test_warn_non_ascii_digit(self, value):
+        """Submit 1.5 refused any character outside ASCII (arXiv::Form::Base::check_non_ascii)."""
+        assert not sub_result(AcmClassIsValid.check(value), "acm_class_has_valid_format").passed
+
     def test_all_sub_checks_run_on_valid(self):
         result = AcmClassIsValid.check("F.2.2")
         assert result.results is not None
@@ -149,6 +154,10 @@ class TestCleanup:
         # As Submit 1.5 (arXiv::Form::Submit::Metadata::validate_acm_class).
         assert AcmClassIsValid.cleanup(value) == "F.2.2; I.2.7"
         assert AcmClassIsValid.check(AcmClassIsValid.cleanup(value)).passed
+
+    @pytest.mark.parametrize("value", ["f\u0662.2", "F\u0662.2"])
+    def test_leaves_a_non_ascii_digit_after_the_class_letter_as_typed(self, value):
+        assert AcmClassIsValid.cleanup(value) == value
 
     def test_removes_trailing_period(self):
         assert AcmClassIsValid.cleanup("F.2.2.") == "F.2.2"
