@@ -38,7 +38,7 @@ class TestAcmClassIsValid:
         assert AcmClassIsValid.check("F.2.2; I.2.7").passed
 
     def test_fail_comma_separated_list(self):
-        """cleanup() does not rewrite commas to semicolons; a comma is rejected outright."""
+        """check() takes the value as given; cleanup() is what turns commas into semicolons."""
         result = AcmClassIsValid.check("F.2.2, I.2.7")
         assert not result.passed
         assert not sub_result(result, "does_not_contain_comma").passed
@@ -144,8 +144,11 @@ class TestCleanup:
     def test_strips_acm_class_prefix(self):
         assert AcmClassIsValid.cleanup("ACM-class: F.2.2") == "F.2.2"
 
-    def test_does_not_convert_commas_to_semicolons(self):
-        assert AcmClassIsValid.cleanup("F.2.2, I.2.7") == "F.2.2, I.2.7"
+    @pytest.mark.parametrize("value", ["F.2.2, I.2.7", "F.2.2,I.2.7", "F.2.2, I.2.7,"])
+    def test_converts_commas_to_semicolons(self, value):
+        # As Submit 1.5 (arXiv::Form::Submit::Metadata::validate_acm_class).
+        assert AcmClassIsValid.cleanup(value) == "F.2.2; I.2.7"
+        assert AcmClassIsValid.check(AcmClassIsValid.cleanup(value)).passed
 
     def test_removes_trailing_period(self):
         assert AcmClassIsValid.cleanup("F.2.2.") == "F.2.2"
