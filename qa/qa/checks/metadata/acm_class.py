@@ -64,6 +64,8 @@ class AcmClassIsValid(BaseMetadataAggregateCheck):
         value = re.sub(r"\(\s+", "(", value)
         value = re.sub(r"\s+\)", ")", value)
 
+        # Commas separate classes too, as in Submit 1.5.
+        value = value.replace(",", ";")
         # Drop trailing semicolons, as Perl's split drops trailing empty fields.
         value = value.rstrip(";")
 
