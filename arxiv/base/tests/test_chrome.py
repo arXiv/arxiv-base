@@ -37,10 +37,10 @@ class TestSharedChrome(TestCase):
             return render_template("base/base.html", pagetitle="Test")
 
     def test_signed_out_and_in(self):
-        """The session is on request.auth or request.session, as arxiv-auth's Auth sets it
+        """The session is on request.auth or request.session, as arxiv.auth's Auth sets it
         (AUTH_UPDATED_SESSION_REF); request.auth comes first."""
         app = create_web_app()
-        signed_in = SimpleNamespace(user=SimpleNamespace(name="Ada"))
+        signed_in = SimpleNamespace(user=SimpleNamespace(name="Baloo"))
         signed_out = SimpleNamespace(user=None)
         log_in = 'href="https://arxiv.org/login" class="ds-site-header-login">Log in<'
         account = 'href="https://arxiv.org/user" class="ds-site-header-login">Account<'  # Log out is there
