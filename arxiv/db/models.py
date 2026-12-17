@@ -2045,7 +2045,7 @@ class Demographic(Base):
 
     @property
     def groups(self) -> List[str]:
-        """Active groups for this user profile."""
+        """Active groups for this user profile, as account group ids (see GROUP_FLAGS)."""
         return [group for group, column in self.GROUP_FLAGS if getattr(self, column) == 1]
 
     # the original user
@@ -2061,6 +2061,18 @@ class Demographic(Base):
         ("grp_q-econ", "flag_group_econ"),
         ("grp_eess", "flag_group_eess"),
     ]
+    """Account group ids, as the account system uses them, with their flag columns."""
+
+    ACCOUNT_TO_TAXONOMY_GROUP = {
+        "grp_q-stat": "grp_stat",
+        "grp_q-econ": "grp_econ",
+    }
+    """The account group ids that differ from the taxonomy's; every other id is the same."""
+
+    @property
+    def taxonomy_groups(self) -> List[str]:
+        """Active groups as taxonomy ids, keys of :data:`arxiv.taxonomy.definitions.GROUPS`."""
+        return [self.ACCOUNT_TO_TAXONOMY_GROUP.get(group, group) for group in self.groups]
 
 
 class OrcidIds(Base):
@@ -2309,7 +2321,7 @@ class CheckResults(Base):
 
     check_result_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     submission_id: Mapped[int] = mapped_column(ForeignKey("arXiv_submissions.submission_id"), nullable=False, index=True)
-    data_version: Mapped[Optional[int]] = mapped_column(Integer)
+    data_version: Mapped[Optional[int]] = mapped_column(BigInteger)
     metadata_version: Mapped[Optional[int]] = mapped_column(Integer)
     check_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("tapir_users.user_id"), nullable=False, index=True)
