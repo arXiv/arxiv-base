@@ -18,9 +18,10 @@ class Settings(BaseSettings):
     default enables URL generation without a request context but with an
     application context.
 
-    If this is set and the Host header of a request does not match the
-    SERVER_NAME, then Flask will respond with a 404. Test with curl
-    http://127.0.0.1:5000/
+    With Flask 3.0, if this is set and the Host header of a request does not
+    match the SERVER_NAME, then Flask will respond with a 404. Flask 3.1 no
+    longer restricts requests to this domain; its TRUSTED_HOSTS config does
+    that instead, with a 400. Test with curl http://127.0.0.1:5000/
     -sv -H "Host: subdomain.arxiv.org"
     """
 
