@@ -3641,4 +3641,4 @@ sphinx = ["sphinx", "sphinx-autodoc-typehints", "sphinxcontrib-websupport"]
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.11"
-content-hash = "ae80cd7fd841262ab985041268d0801327efde744a27fa286be2d96818346896"
+content-hash = "b11ef17e7aae9d122479f1dc895ece0512cf74d3aab8786f706fb69b28d8fd9b"
