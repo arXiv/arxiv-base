@@ -4,6 +4,7 @@ import pytest
 
 from qa.checks.base import MissingDataError
 from qa.checks.models import QaDataRegistry, Result, Disposition
+from qa.checks import generic
 from qa.checks.metadata.acm_class import AcmClassIsValid
 
 
@@ -38,7 +39,7 @@ class TestAcmClassIsValid:
         assert AcmClassIsValid.check("F.2.2; I.2.7").passed
 
     def test_fail_comma_separated_list(self):
-        """cleanup() does not rewrite commas to semicolons; a comma is rejected outright."""
+        """check() takes the value as given; cleanup() is what turns commas into semicolons."""
         result = AcmClassIsValid.check("F.2.2, I.2.7")
         assert not result.passed
         assert not sub_result(result, "does_not_contain_comma").passed
@@ -102,6 +103,26 @@ class TestAcmClassIsValid:
         assert not result.passed
         assert not sub_result(result, "acm_class_has_valid_format").passed
 
+    @pytest.mark.parametrize(
+        "value, named",
+        [("F.2.2; I.2.7; Q.1", "'Q.1'"), ("Q.1; F.2.2; xyz", "'Q.1', 'xyz'")],
+    )
+    def test_the_format_message_names_each_bad_class(self, value, named):
+        message = sub_result(AcmClassIsValid.check(value), "acm_class_has_valid_format").message
+        assert (
+            message
+            == f"Contains an ACM class that doesn't match the expected format (e.g. 'F.2.2' or 'I.2.7'): {named}."
+        )
+
+    def test_the_format_message_names_no_class_for_an_empty_one(self):
+        message = sub_result(AcmClassIsValid.check("F.2.2;;I.2.7"), "acm_class_has_valid_format").message
+        assert message == generic.AcmClassHasValidFormat.failure_message
+
+    @pytest.mark.parametrize("value", ["F.2.\u0662", "F.\u0662", "F.2.2.\u0661"])
+    def test_warn_non_ascii_digit(self, value):
+        """Submit 1.5 refused any character outside ASCII (arXiv::Form::Base::check_non_ascii)."""
+        assert not sub_result(AcmClassIsValid.check(value), "acm_class_has_valid_format").passed
+
     def test_all_sub_checks_run_on_valid(self):
         result = AcmClassIsValid.check("F.2.2")
         assert result.results is not None
@@ -141,11 +162,27 @@ class TestCleanup:
     def test_keeps_an_empty_class_between_semicolons_invalid(self):
         assert not AcmClassIsValid.check(AcmClassIsValid.cleanup("F.2.2;;I.2.7")).passed
 
+    @pytest.mark.parametrize(
+        "value, repaired",
+        [("h5.1", "H.5.1"), ("k1", "K.1"), ("d.m", "D.m"), ("F.2.2..; I.2.7", "F.2.2; I.2.7")],
+    )
+    def test_repairs_classes_submit_1_5_refused(self, value, repaired):
+        # Submit 1.5 refused these (Metadata.pm:164-166); each repair is a valid class.
+        assert AcmClassIsValid.cleanup(value) == repaired
+        assert AcmClassIsValid.check(repaired).passed
+
     def test_strips_acm_class_prefix(self):
         assert AcmClassIsValid.cleanup("ACM-class: F.2.2") == "F.2.2"
 
-    def test_does_not_convert_commas_to_semicolons(self):
-        assert AcmClassIsValid.cleanup("F.2.2, I.2.7") == "F.2.2, I.2.7"
+    @pytest.mark.parametrize("value", ["F.2.2, I.2.7", "F.2.2,I.2.7", "F.2.2, I.2.7,"])
+    def test_converts_commas_to_semicolons(self, value):
+        # As Submit 1.5 (arXiv::Form::Submit::Metadata::validate_acm_class).
+        assert AcmClassIsValid.cleanup(value) == "F.2.2; I.2.7"
+        assert AcmClassIsValid.check(AcmClassIsValid.cleanup(value)).passed
+
+    @pytest.mark.parametrize("value", ["f\u0662.2", "F\u0662.2"])
+    def test_leaves_a_non_ascii_digit_after_the_class_letter_as_typed(self, value):
+        assert AcmClassIsValid.cleanup(value) == value
 
     def test_removes_trailing_period(self):
         assert AcmClassIsValid.cleanup("F.2.2.") == "F.2.2"
