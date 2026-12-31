@@ -71,10 +71,8 @@ def k_way_merge(
         out_file: Path) -> None:
     """Merges k different log files in time order.
 
-    Outline:
-    Open all N files,
-    until done:
-      read 1 line from each and put on heap, save one line from heap
+    Reads line by line, keeping only one line of each file in memory, since an
+    hour of logs is larger than the memory of the host.
 
     This will time order the files if they files are in order to begin with.  If
     they are not in order it should preserve some semblance of order in as much
@@ -86,34 +84,21 @@ def k_way_merge(
     files: Paths to read from
     output: Path to write output to
     """
+    def keyed_lines(file):
+        for line in file:
+            with_key = _keyed(line.strip())
+            if with_key is None:
+                print("Warning, no date found in log line, skipping.")
+            else:
+                yield with_key
+
     files = [open(filename) for filename in in_files]
-    line_heap = []
-    heapq.heapify(line_heap)
-    with open(out_file, 'w') as out_fh:
-        try:
-            while files:
-                for i, file in enumerate(files):  # get a line from each file
-                    line = file.readline()
-                    if not line:  # handle file is out of lines
-                        file.close()
-                        files.pop(i)
-                        continue
-                    else:
-                        with_key = _keyed(line.strip())
-                        if with_key is None:
-                            print("Warning, no date found in log line, skipping.")
-                        else:
-                            heapq.heappush(line_heap, with_key)
-
-                # now that we have at least one line from each file, get the earliest
-                earliest_line = _invert_keyed(heapq.heappop(line_heap))
-                out_fh.write( earliest_line + '\n')
-
-            while line_heap:  # files empty but still lines in line_heap
-                earliest_line = _invert_keyed(heapq.heappop(line_heap))
-                out_fh.write(earliest_line + '\n')
-        finally:
-            [f.close() for f in files]
+    try:
+        with open(out_file, 'w') as out_fh:
+            for data in heapq.merge(*map(keyed_lines, files)):
+                out_fh.write(_invert_keyed(data) + '\n')
+    finally:
+        [f.close() for f in files]
 
 
 def download_files(bucket: str = DEFAULT_BUCKET,
